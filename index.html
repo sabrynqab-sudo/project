@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة لودو في صفحة واحدة</title>
+    <style>
+        /*
+        ========================================
+        CSS: تصميم لوحة اللعب والعناصر
+        ========================================
+        */
+        :root {
+            --red: #d9534f;
+            --green: #5cb85c;
+            --yellow: #f0ad4e;
+            --blue: #428bca;
+            --cell-size: 35px; /* حجم الخلية */
+        }
+
+        body {
+            direction: rtl;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #f0f0f0;
+            font-family: 'Tahoma', sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        #game-container {
+            display: flex;
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        #ludo-board {
+            display: grid;
+            grid-template-columns: repeat(15, var(--cell-size));
+            grid-template-rows: repeat(15, var(--cell-size));
+            border: 3px solid #333;
+            position: relative;
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* تصميم مناطق المنازل (Homes) */
+        .home-area {
+            position: absolute;
+            width: calc(6 * var(--cell-size));
+            height: calc(6 * var(--cell-size));
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 5px solid #333;
+        }
+
+        .home-red { top: 0; right: 0; background-color: var(--red); }
+        .home-green { top: 0; left: 0; background-color: var(--green); }
+        .home-yellow { bottom: 0; left: 0; background-color: var(--yellow); }
+        .home-blue { bottom: 0; right: 0; background-color: var(--blue); }
+
+        /* تصميم القطع (Tokens) */
+        .token {
+            width: calc(var(--cell-size) * 0.7);
+            height: calc(var(--cell-size) * 0.7);
+            border-radius: 50%;
+            border: 2px solid #333;
+            position: absolute; /* للتمركز داخل الخلية */
+            cursor: pointer;
+            box-shadow: 1px 1px 3px rgba(0, 0, 0, 0.4);
+            z-index: 10;
+        }
+        .token.red { background-color: var(--red); }
+        .token.green { background-color: var(--green); }
+        .token.yellow { background-color: var(--yellow); }
+        .token.blue { background-color: var(--blue); }
+        .token.active { animation: pulse 0.5s infinite alternate; }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.1); }
+        }
+
+        /* تصميم منطقة التحكم */
+        #controls {
+            margin-right: 30px;
+            padding: 20px;
+            text-align: center;
+            width: 200px;
+        }
+
+        #dice-display {
+            font-size: 4em;
+            font-weight: bold;
+            margin: 20px 0;
+            min-height: 80px;
+            line-height: 1;
+            border: 3px solid #333;
+            border-radius: 10px;
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #roll-dice {
+            background-color: var(--blue);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: background-color 0.3s;
+        }
+        #roll-dice:hover:not(:disabled) { background-color: #31708f; }
+        #roll-dice:disabled { background-color: #ccc; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="ludo-board">
+            <div class="home-area home-red"></div>
+            <div class="home-area home-green"></div>
+            <div class="home-area home-yellow"></div>
+            <div class="home-area home-blue"></div>
+            
+            </div>
+
+        <div id="controls">
+            <h2>الدور: <span id="current-player">الأحمر</span></h2>
+            <div id="dice-display">...</div>
+            <button id="roll-dice">رمي النرد</button>
+            <p id="message" style="margin-top: 20px; font-weight: bold;"></p>
+        </div>
+    </div>
+
+    <script>
+        // المتغيرات والثوابت الأساسية
+        const PLAYERS = ['red', 'green', 'yellow', 'blue'];
+        let currentPlayerIndex = 0;
+        let diceValue = 0;
+        let gameState = {}; // لتخزين موضع كل قطعة
+        
+        // **مصفوفة المسار:** تحدد الإحداثيات الشبكية (Grid Row, Grid Col) لكل خطوة من 0 إلى 56.
+        // **ملاحظة هامة:** هذه المصفوفة معقدة وطويلة جداً (57 خطوة) ويجب تحديدها يدوياً لكل لاعب.
+        // هنا مثال جزئي. يجب إكمال المسار بالكامل لكل الألوان!
+        const PATHS = {
+            red: [
+                /* خطوات المسار الأحمر (مثال جزئي): */
+                {r: 8, c: 14}, {r: 8, c: 13}, {r: 8, c: 12}, {r: 8, c: 11}, {r: 8, c: 10},
+                {r: 7, c: 9}, /* الزاوية */
+                {r: 6, c: 9}, {r: 5, c: 9}, {r: 4, c: 9}, {r: 3, c: 9}, {r: 2, c: 9},
+                /*... أكمل باقي الـ 52 خطوة والمنزل (Home Path) ...*/
+            ],
+            // ... مسارات الألوان الأخرى ...
+        };
+
+        // الدالة المسؤولة عن إنشاء اللوحة (لتحديد موقع الخلايا)
+        function createBoard() {
+            const board = document.getElementById('ludo-board');
+            for (let r = 1; r <= 15; r++) {
+                for (let c = 1; c <= 15; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    // لسهولة تحديد الموقع في CSS
+                    cell.style.gridRow = r;
+                    cell.style.gridColumn = c;
+                    // هنا يمكن إضافة كلاسات للخطوات الآمنة أو الخلايا الملونة
+                    
+                    // لنقم بإضافة الخلايا التي تشكل المسار
+                    if (isPathCell(r, c)) { // دالة افتراضية يجب تعريفها لتحديد موقع المسار
+                        cell.id = `cell-${r}-${c}`;
+                        board.appendChild(cell);
+                    } else if (r <= 6 && c <= 6 || r >= 10 && c <= 6 || r <= 6 && c >= 10 || r >= 10 && c >= 10) {
+                        // لا حاجة لإضافة خلايا هنا، المناطق الرئيسية تم إضافتها في HTML
+                    } else {
+                        board.appendChild(cell);
+                    }
+                }
+            }
+            // يجب إضافة القطع (Tokens) داخل مناطق البداية الآن
+            // ...
+        }
+
+        // دالة رمي النرد
+        function rollDice() {
+            const rollBtn = document.getElementById('roll-dice');
+            if (rollBtn.disabled) return;
+
+            rollBtn.disabled = true; // منع رمي النرد مرة أخرى
+            
+            // توليد رقم عشوائي
+            diceValue = Math.floor(Math.random() * 6) + 1;
+            document.getElementById('dice-display').textContent = diceValue;
+            
+            document.getElementById('message').textContent = `اللاعب ${PLAYERS[currentPlayerIndex]} رمى ${diceValue}`;
+
+            // ******* أهم جزء: التحقق من الحركة *******
+            checkAndHandleMoves(PLAYERS[currentPlayerIndex], diceValue);
+            
+            // إذا لم تكن هناك حركة ممكنة، ننهي الدور تلقائيًا
+            // setTimeout(endTurn, 2000); // مثال
+        }
+
+        // الدالة الرئيسية للتحقق من الحركة
+        function checkAndHandleMoves(player, dice) {
+            // **هنا يجب أن يكون المنطق المعقد:**
+            // 1. تحديد القطع في حالة "المنزل" أو "المسار".
+            // 2. تطبيق قاعدة الـ 6 (لإخراج قطعة من المنزل).
+            // 3. تحديد القطع التي يمكنها التحرك بالـ `dice` الحالي.
+            // 4. إضافة مستمعي أحداث (Click Listeners) لتلك القطع.
+        }
+
+        // دالة إنهاء الدور (يجب استدعاؤها بعد الحركة)
+        function endTurn(hasExtraTurn = false) {
+            // إزالة كلاس التنشيط من جميع القطع
+            document.querySelectorAll('.token').forEach(t => t.classList.remove('active'));
+            
+            // إذا لم يكن هناك دور إضافي (لم يرمِ 6)، ننتقل للاعب التالي
+            if (!hasExtraTurn) {
+                currentPlayerIndex = (currentPlayerIndex + 1) % PLAYERS.length;
+                document.getElementById('current-player').textContent = PLAYERS[currentPlayerIndex];
+            }
+            
+            document.getElementById('roll-dice').disabled = false; // تفعيل زر الرمي
+            document.getElementById('dice-display').textContent = '...';
+        }
+
+
+        // تشغيل اللعبة عند التحميل
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('roll-dice').addEventListener('click', rollDice);
+            // createBoard(); // يجب استدعاء دالة إنشاء اللوحة
+            document.getElementById('current-player').textContent = PLAYERS[currentPlayerIndex];
+            document.getElementById('message').textContent = 'ابدأ اللعب برمي النرد!';
+        });
+
+        // دالة وهمية لتحديد خلايا المسار
+        function isPathCell(r, c) {
+            // هنا يجب تعريف منطق يحدد ما إذا كانت الخلية جزءًا من المسار
+            // مثال بسيط جداً:
+            if (r === 8 && c >= 1 && c <= 14) return true;
+            if (c === 8 && r >= 1 && r <= 14) return true;
+            return false;
+        }
+
+    </script>
+</body>
+</html>
